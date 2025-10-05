@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Tailwind RFID</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #f7f9fc; }
+        .connected { background-color: #d4edda; color: #155724; border-color: #c3e6cb; }
+        .disconnected { background-color: #f8d7da; color: #721c24; border-color: #f5c6cb; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+
+    <div class="w-full max-w-md p-8 space-y-6 bg-white rounded-xl shadow-2xl border border-gray-100">
+        
+        <h1 class="text-3xl font-extrabold text-gray-900 text-center">
+            👋 Selamat Datang
+        </h1>
+        <p class="text-sm text-center text-gray-500">
+            Gunakan kartu RFID Anda untuk masuk.
+        </p>
+
+        <div id="scan-area" class="text-center py-10 px-4 border-2 border-dashed border-gray-300 rounded-lg bg-gray-50 transition duration-300 ease-in-out">
+            <svg class="mx-auto h-12 w-12 text-gray-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2v4a2 2 0 01-2 2h-2m-2-4h4m-4 0v4m-6-4H6m-2-4v4a2 2 0 002 2h2m-2-4a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2h-4a2 2 0 01-2-2v-4z" />
+            </svg>
+            <p class="mt-2 text-base font-semibold text-gray-700">Sentuh Kartu Anda ke Pemindai</p>
+            <p id="scan-status" class="text-xs text-gray-500 mt-1">Status: Disconnected</p>
+        </div>
+
+        <button id="connect-button" 
+                class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-lg focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50 transition duration-150 ease-in-out">
+            Hubungkan Pemindai USB
+        </button>
+
+        <div id="uid-display-container" class="mt-4">
+            <h3 class="text-sm font-medium text-gray-700">UID Terdeteksi:</h3>
+            <div id="uid-display" class="w-full mt-1 p-3 text-lg bg-gray-100 border border-gray-300 rounded-lg text-gray-800 font-mono text-center">
+                ---
+            </div>
+            <p id="auth-message" class="mt-2 text-sm text-center font-bold"></p>
+        </div>
+        
+    </div>
+
+    <div id="status-debug" class="fixed bottom-0 right-0 m-4 p-2 bg-gray-800 text-white text-xs rounded opacity-90">
+        <span id="status-text">Koneksi: Disconnected</span>
+    </div>
+
+    <script>
+        // --- DAFTAR UID YANG DIIZINKAN (Whitelist) ---
+        // Ganti UID di bawah ini dengan UID kartu RFID Anda
+        const ALLOWED_RFIDS = [
+            "93FE280D", // Contoh Kartu A
+            "0A1B2C3D", // Contoh Kartu B
+            "5E6F7G8H"  // Contoh Kartu C
+        ];
+        // ---------------------------------------------
+
+        const BAUD_RATE = 115200;
+        const scanArea = document.getElementById('scan-area');
+        const scanStatus = document.getElementById('scan-status');
+        const connectButton = document.getElementById('connect-button');
+        const uidDisplay = document.getElementById('uid-display');
+        const authMessage = document.getElementById('auth-message');
+        const statusDebug = document.getElementById('status-text');
+        
+        let port;
+        let textDecoder = new TextDecoder();
+        let inputBuffer = ''; 
+
+        // --- Fungsi Kontrol UI ---
+        function updateUI(status, message, buttonText = "Hubungkan Pemindai USB", isError = false) {
+            scanStatus.textContent = `Status: ${message}`;
+            statusDebug.textContent = `Koneksi: ${status}`;
+            connectButton.textContent = buttonText;
+
+            // Update warna area scan berdasarkan status
+            scanArea.classList.remove('connected', 'disconnected');
+            if (status === 'Connected') {
+                scanArea.classList.add('connected', 'border-green-400');
+                scanArea.classList.remove('border-gray-300');
+            } else {
+                scanArea.classList.add('disconnected', 'border-red-400');
+                scanArea.classList.remove('border-gray-300');
+            }
+            
+            connectButton.disabled = (status === 'Connected');
+            
+            if(status !== 'Connected') {
+                connectButton.classList.remove('bg-green-600', 'hover:bg-green-700');
+                connectButton.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+            } else {
+                 connectButton.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
+                 connectButton.classList.add('bg-green-600', 'hover:bg-green-700');
+            }
+        }
+
+        // --- Fungsi Otentikasi ---
+        function authenticateUID(uid) {
+            authMessage.classList.remove('text-green-600', 'text-red-600');
+            
+            // Cek apakah UID ada dalam daftar yang diizinkan
+            if (ALLOWED_RFIDS.includes(uid)) {
+                authMessage.textContent = "✅ Login Berhasil! Mengarahkan ke Dashboard...";
+                authMessage.classList.add('text-green-600');
+                
+                // --- PENGALIHAN KE DASHBOARD ---
+                setTimeout(() => {
+                    window.location.href = 'dashboard.html';
+                }, 1500); // Tunggu sebentar sebelum redirect
+                
+            } else {
+                authMessage.textContent = "❌ Akses Ditolak. UID tidak terdaftar.";
+                authMessage.classList.add('text-red-600');
+                // Hapus pesan setelah beberapa saat
+                setTimeout(() => {
+                    authMessage.textContent = "";
+                    uidDisplay.textContent = '---';
+                }, 3000);
+            }
+        }
+
+        // --- FUNGSI UTAMA KONEKSI WEB SERIAL ---
+        async function connectSerial() {
+            if ('serial' in navigator) {
+                try {
+                    updateUI('Connecting', 'Memilih perangkat...');
+                    port = await navigator.serial.requestPort();
+                    await port.open({ baudRate: BAUD_RATE });
+
+                    updateUI('Connected', 'Terhubung. Silahkan pindai kartu.', 'Pemindai Terhubung');
+                    readLoop().catch(error => {
+                        console.error("Read loop terminated with error:", error);
+                        updateUI('Disconnected', 'Koneksi terputus tiba-tiba!', true);
+                    });
+
+                } catch (error) {
+                    console.error('Serial connection error:', error);
+                    alert('Koneksi gagal. Pastikan perangkat terhubung & gunakan Chrome/Edge.');
+                    updateUI('Disconnected', 'Gagal menyambung!', true);
+                }
+            } else {
+                alert('Web Serial API tidak didukung di browser ini. Gunakan Chrome atau Edge.');
+            }
+        }
+
+        async function readLoop() {
+            while (port.readable) {
+                // Perbaikan sesuai standar MDN
+                const reader = port.readable.getReader(); 
+                
+                try {
+                    while (true) {
+                        const { value, done } = await reader.read();
+                        if (done) {
+                            console.log('Reader closed.');
+                            break; 
+                        }
+                        if (value) {
+                            const data = textDecoder.decode(value);
+                            processReceivedData(data);
+                        }
+                    }
+                } catch (error) {
+                    console.error('Read error during data reading:', error);
+                    break; 
+                } finally {
+                    reader.releaseLock();
+                }
+            }
+            
+            if (port && port.close) {
+                console.log("Closing port...");
+                try { await port.close(); } catch(e) { console.error("Error closing port:", e); }
+            }
+            
+            updateUI('Disconnected', 'Koneksi terputus.', false);
+        }
+
+        function processReceivedData(data) {
+            inputBuffer += data;
+            
+            let lines = inputBuffer.split('\n');
+            inputBuffer = lines.pop(); 
+
+            lines.forEach(line => {
+                line = line.trim(); 
+                
+                if (line.startsWith('UID_SCAN:')) {
+                    const uid = line.substring('UID_SCAN:'.length).trim().toUpperCase();
+                    if (uid.length > 0) {
+                        uidDisplay.textContent = uid;
+                        // --- FUNGSI OTENTIKASI DIPANGGIL DI SINI ---
+                        authenticateUID(uid); 
+                        // ------------------------------------------
+                    }
+                } else {
+                    console.log("Arduino Debug:", line); 
+                }
+            });
+        }
+
+        // --- EVENT LISTENER ---
+        connectButton.addEventListener('click', connectSerial);
+        
+        // Inisialisasi status awal
+        updateUI('Disconnected', 'Menunggu koneksi USB.', 'Hubungkan Pemindai USB');
+    </script>
+</body>
+</html>
