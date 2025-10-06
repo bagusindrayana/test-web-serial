@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kontrol LED dengan Web Serial API</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f0f0f0;
+        }
+
+        .led-control {
+            margin: 20px;
+            text-align: center;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+        }
+
+        input:checked+.slider {
+            background-color: #2196F3;
+        }
+
+        input:checked+.slider:before {
+            transform: translateX(26px);
+        }
+
+        .slider.round {
+            border-radius: 34px;
+        }
+
+        .slider.round:before {
+            border-radius: 50%;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Kontrol LED via Web Serial</h1>
+    <button id="connectButton">Hubungkan ke Arduino</button>
+
+    <div class="led-control">
+        <h2>LED 1</h2>
+        <label class="switch">
+            <input type="checkbox" id="led1">
+            <span class="slider round"></span>
+        </label>
+    </div>
+
+    <div class="led-control">
+        <h2>LED 2</h2>
+        <label class="switch">
+            <input type="checkbox" id="led2">
+            <span class="slider round"></span>
+        </label>
+    </div>
+
+    <div class="led-control">
+        <h2>LED 3</h2>
+        <label class="switch">
+            <input type="checkbox" id="led3">
+            <span class="slider round"></span>
+        </label>
+    </div>
+
+    <script>
+        const connectButton = document.getElementById('connectButton');
+        const led1Switch = document.getElementById('led1');
+        const led2Switch = document.getElementById('led2');
+        const led3Switch = document.getElementById('led3');
+
+        let port;
+        let writer;
+
+        connectButton.addEventListener('click', async () => {
+            try {
+                port = await navigator.serial.requestPort();
+                await port.open({ baudRate: 9600 });
+                writer = port.writable.getWriter();
+                console.log("Terhubung ke port serial");
+            } catch (err) {
+                console.error("Terjadi kesalahan: ", err);
+            }
+        });
+
+        async function sendSerialData(data) {
+            if (writer) {
+                await writer.write(new TextEncoder().encode(data));
+            }
+        }
+
+        led1Switch.addEventListener('change', () => {
+            sendSerialData(led1Switch.checked ? 'a' : 'b');
+        });
+
+        led2Switch.addEventListener('change', () => {
+            sendSerialData(led2Switch.checked ? 'c' : 'd');
+        });
+
+        led3Switch.addEventListener('change', () => {
+            sendSerialData(led3Switch.checked ? 'e' : 'f');
+        });
+    </script>
+</body>
+
+</html>
